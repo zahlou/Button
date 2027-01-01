@@ -1,0 +1,502 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default-deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ─── Primitive Helpers ──────────────────────────────────────────────
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'ghostwriter989898@gmail.com';
+    }
+
+    function hasCoupleSettings() {
+      return exists(/databases/$(database)/documents/couple_settings/main);
+    }
+
+    function getCoupleSettings() {
+      return get(/databases/$(database)/documents/couple_settings/main).data;
+    }
+
+    function isInvitedEmail() {
+      return isVerified() && (
+        request.auth.token.email == 'ghostwriter989898@gmail.com' ||
+        (hasCoupleSettings() && (
+          (getCoupleSettings().zahraEmail.size() > 0 && request.auth.token.email == getCoupleSettings().zahraEmail) ||
+          (getCoupleSettings().rezaEmail.size() > 0 && request.auth.token.email == getCoupleSettings().rezaEmail)
+        ))
+      );
+    }
+
+    function isCoupleMember() {
+      return isVerified() && exists(/databases/$(database)/documents/members/$(request.auth.uid));
+    }
+
+    function myPersona() {
+      return get(/databases/$(database)/documents/members/$(request.auth.uid)).data.persona;
+    }
+
+    function isReportParticipant(reportData) {
+      return reportData.senderUid == request.auth.uid ||
+        reportData.recipientPersona == myPersona() ||
+        reportData.recipientUid == request.auth.uid;
+    }
+
+    function isValidPersona(val) {
+      return val is string && (val == 'zahra' || val == 'reza');
+    }
+
+    function isBoundedString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isBoundedStringList(val, maxItems) {
+      return val is list && val.size() <= maxItems && (val.size() == 0 || val[0] is string);
+    }
+
+    function isBoundedMapList(val, maxItems) {
+      return val is list && val.size() <= maxItems && (val.size() == 0 || val[0] is map);
+    }
+
+    // ─── Validation Blueprints ──────────────────────────────────────────
+    function isValidCoupleSettings(d) {
+      return d.keys().hasAll(['adminUid', 'adminEmail', 'zahraEmail', 'rezaEmail', 'aiPatternConsentZahra', 'aiPatternConsentReza', 'updatedAt'])
+        && d.keys().hasOnly(['adminUid', 'adminEmail', 'zahraEmail', 'rezaEmail', 'aiPatternConsentZahra', 'aiPatternConsentReza', 'updatedAt'])
+        && isValidId(d.adminUid)
+        && isBoundedString(d.adminEmail, 200)
+        && isBoundedString(d.zahraEmail, 200)
+        && isBoundedString(d.rezaEmail, 200)
+        && d.aiPatternConsentZahra is bool
+        && d.aiPatternConsentReza is bool
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidMemberProfile(d) {
+      return d.keys().hasAll(['uid', 'persona', 'displayName', 'email', 'aiJournalConsent', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['uid', 'persona', 'displayName', 'email', 'aiJournalConsent', 'createdAt', 'updatedAt'])
+        && isValidId(d.uid)
+        && isValidPersona(d.persona)
+        && isBoundedString(d.displayName, 80)
+        && isBoundedString(d.email, 200)
+        && d.aiJournalConsent is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidPartnerDirectory(d) {
+      return d.keys().hasAll(['uid', 'persona', 'displayName', 'updatedAt'])
+        && d.keys().hasOnly(['uid', 'persona', 'displayName', 'updatedAt'])
+        && isValidId(d.uid)
+        && isValidPersona(d.persona)
+        && isBoundedString(d.displayName, 80)
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidJournalEntry(d) {
+      return d.keys().hasAll(['ownerId', 'title', 'content', 'entryType', 'moodTag', 'aiAuthorized', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['ownerId', 'title', 'content', 'entryType', 'moodTag', 'aiAuthorized', 'createdAt', 'updatedAt'])
+        && isValidId(d.ownerId)
+        && isBoundedString(d.title, 200)
+        && isBoundedString(d.content, 10000)
+        && d.entryType in ['reflection', 'unsent', 'observation', 'progress', 'free']
+        && isBoundedString(d.moodTag, 60)
+        && d.aiAuthorized is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidPrivateReport(d) {
+      return d.keys().hasAll(['ownerId', 'reportType', 'title', 'currentStep', 'status', 'linkedSharedReportId', 'payload', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['ownerId', 'reportType', 'title', 'currentStep', 'status', 'linkedSharedReportId', 'payload', 'createdAt', 'updatedAt'])
+        && isValidId(d.ownerId)
+        && d.reportType in ['red', 'yellow']
+        && isBoundedString(d.title, 200)
+        && d.currentStep is number && d.currentStep >= 1 && d.currentStep <= 9
+        && d.status in ['draft', 'saved_private', 'shared']
+        && isBoundedString(d.linkedSharedReportId, 128)
+        && d.payload is map
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidSharedReport(d) {
+      return d.keys().hasAll([
+          'senderUid', 'senderPersona', 'recipientPersona', 'recipientUid',
+          'reportType', 'status', 'title', 'sharedSections', 'incidentData',
+          'directQuestions', 'openedByRecipient', 'responseDraftStatus',
+          'partnerResponse', 'mutualSummary', 'hasMutualSummary',
+          'agreementStatus', 'agreementZahraAccepted', 'agreementRezaAccepted',
+          'createdAt', 'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'senderUid', 'senderPersona', 'recipientPersona', 'recipientUid',
+          'reportType', 'status', 'title', 'sharedSections', 'incidentData',
+          'directQuestions', 'openedByRecipient', 'responseDraftStatus',
+          'partnerResponse', 'mutualSummary', 'hasMutualSummary',
+          'agreementStatus', 'agreementZahraAccepted', 'agreementRezaAccepted',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(d.senderUid)
+        && isValidPersona(d.senderPersona)
+        && isValidPersona(d.recipientPersona)
+        && d.senderPersona != d.recipientPersona
+        && isBoundedString(d.recipientUid, 128)
+        && d.reportType in ['red', 'yellow']
+        && d.status in ['sent', 'awaiting_response', 'responding', 'answered', 'paused', 'resolved']
+        && isBoundedString(d.title, 200)
+        && isBoundedStringList(d.sharedSections, 16)
+        && d.incidentData is map
+        && isBoundedMapList(d.directQuestions, 3)
+        && d.openedByRecipient is bool
+        && d.responseDraftStatus in ['none', 'in_progress', 'submitted']
+        && d.partnerResponse is map
+        && d.mutualSummary is map
+        && d.hasMutualSummary is bool
+        && d.agreementStatus in ['none', 'proposed', 'accepted_both']
+        && d.agreementZahraAccepted is bool
+        && d.agreementRezaAccepted is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidThreadMessage(d) {
+      return d.keys().hasAll(['reportId', 'senderUid', 'senderPersona', 'body', 'kind', 'createdAt'])
+        && d.keys().hasOnly(['reportId', 'senderUid', 'senderPersona', 'body', 'kind', 'createdAt'])
+        && isValidId(d.reportId)
+        && isValidId(d.senderUid)
+        && isValidPersona(d.senderPersona)
+        && isBoundedString(d.body, 4000) && d.body.size() >= 1
+        && d.kind in ['followup', 'pause_note', 'correction_suggestion', 'note']
+        && d.createdAt is timestamp;
+    }
+
+    function isValidPatternRecord(d) {
+      return d.keys().hasAll([
+          'code', 'nameEn', 'nameFa', 'isPreloaded', 'occurrenceCount', 'context',
+          'recentExamples', 'commonTriggers', 'zahraExperience', 'rezaExperience',
+          'zahraReaction', 'rezaReaction', 'needsInvolved', 'alternativesZahra',
+          'alternativesReza', 'explorationQuestions', 'notesDistinction',
+          'feedbackZahra', 'feedbackReza', 'createdAt', 'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'code', 'nameEn', 'nameFa', 'isPreloaded', 'occurrenceCount', 'context',
+          'recentExamples', 'commonTriggers', 'zahraExperience', 'rezaExperience',
+          'zahraReaction', 'rezaReaction', 'needsInvolved', 'alternativesZahra',
+          'alternativesReza', 'explorationQuestions', 'notesDistinction',
+          'feedbackZahra', 'feedbackReza', 'createdAt', 'updatedAt'
+        ])
+        && isBoundedString(d.code, 64)
+        && isBoundedString(d.nameEn, 180)
+        && isBoundedString(d.nameFa, 180)
+        && d.isPreloaded is bool
+        && d.occurrenceCount is number && d.occurrenceCount >= 0 && d.occurrenceCount <= 10000
+        && isBoundedString(d.context, 4000)
+        && isBoundedStringList(d.recentExamples, 10)
+        && isBoundedStringList(d.commonTriggers, 12)
+        && isBoundedString(d.zahraExperience, 2500)
+        && isBoundedString(d.rezaExperience, 2500)
+        && isBoundedString(d.zahraReaction, 1500)
+        && isBoundedString(d.rezaReaction, 1500)
+        && isBoundedStringList(d.needsInvolved, 12)
+        && isBoundedStringList(d.alternativesZahra, 8)
+        && isBoundedStringList(d.alternativesReza, 8)
+        && isBoundedStringList(d.explorationQuestions, 8)
+        && isBoundedString(d.notesDistinction, 2500)
+        && d.feedbackZahra in ['unreviewed', 'looks_right', 'partially_right', 'disagree', 'not_enough_info']
+        && d.feedbackReza in ['unreviewed', 'looks_right', 'partially_right', 'disagree', 'not_enough_info']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidHappinessItem(d) {
+      return d.keys().hasAll(['ownerId', 'persona', 'title', 'note', 'category', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['ownerId', 'persona', 'title', 'note', 'category', 'createdAt', 'updatedAt'])
+        && isValidId(d.ownerId)
+        && isValidPersona(d.persona)
+        && isBoundedString(d.title, 200) && d.title.size() >= 1
+        && isBoundedString(d.note, 600)
+        && d.category in ['alone', 'friends_family', 'partner', 'relaxing', 'creative', 'physical', 'daily_joys']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidSharedNote(d) {
+      return d.keys().hasAll(['authorUid', 'authorPersona', 'title', 'content', 'noteType', 'acceptedZahra', 'acceptedReza', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['authorUid', 'authorPersona', 'title', 'content', 'noteType', 'acceptedZahra', 'acceptedReza', 'createdAt', 'updatedAt'])
+        && isValidId(d.authorUid)
+        && isValidPersona(d.authorPersona)
+        && isBoundedString(d.title, 200) && d.title.size() >= 1
+        && isBoundedString(d.content, 4000)
+        && d.noteType in ['note', 'agreement', 'reminder']
+        && d.acceptedZahra is bool
+        && d.acceptedReza is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    // ─── /couple_settings/{configId} ────────────────────────────────────
+    match /couple_settings/{configId} {
+      allow get: if isValidId(configId) && configId == 'main' && isVerified() && (
+        isBootstrappedAdmin() ||
+        isCoupleMember() ||
+        (existing().zahraEmail.size() > 0 && request.auth.token.email == existing().zahraEmail) ||
+        (existing().rezaEmail.size() > 0 && request.auth.token.email == existing().rezaEmail)
+      );
+      allow create: if isValidId(configId) && configId == 'main'
+        && isBootstrappedAdmin()
+        && isValidCoupleSettings(incoming())
+        && incoming().adminUid == request.auth.uid
+        && incoming().adminEmail == request.auth.token.email
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(configId) && configId == 'main'
+        && isVerified()
+        && isValidCoupleSettings(incoming())
+        && incoming().adminUid == existing().adminUid
+        && incoming().adminEmail == existing().adminEmail
+        && incoming().updatedAt == request.time
+        && (
+          (isBootstrappedAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['zahraEmail', 'rezaEmail', 'aiPatternConsentZahra', 'aiPatternConsentReza', 'updatedAt'])) ||
+          (isCoupleMember() && myPersona() == 'zahra' && incoming().diff(existing()).affectedKeys().hasOnly(['aiPatternConsentZahra', 'updatedAt'])) ||
+          (isCoupleMember() && myPersona() == 'reza' && incoming().diff(existing()).affectedKeys().hasOnly(['aiPatternConsentReza', 'updatedAt']))
+        );
+    }
+
+    // ─── /members/{userId} (Contains PII email — strictly owner/admin) ──
+    match /members/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isBootstrappedAdmin());
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isInvitedEmail()
+        && isValidMemberProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidMemberProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'aiJournalConsent', 'updatedAt']) ||
+          (isBootstrappedAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['persona', 'displayName', 'aiJournalConsent', 'updatedAt']))
+        );
+    }
+
+    // ─── /partner_directory/{persona} (Non-PII lookup) ──────────────────
+    match /partner_directory/{persona} {
+      allow get, list: if isCoupleMember() || isBootstrappedAdmin();
+      allow create: if isValidId(persona)
+        && isValidPersona(persona)
+        && isVerified()
+        && isInvitedEmail()
+        && isValidPartnerDirectory(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().persona == persona
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(persona)
+        && isValidPersona(persona)
+        && isVerified()
+        && isValidPartnerDirectory(incoming())
+        && incoming().persona == existing().persona
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().uid == request.auth.uid && existing().uid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])) ||
+          (isBootstrappedAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'displayName', 'updatedAt']))
+        );
+    }
+
+    // ─── /users/{userId}/journal/{entryId} (100% PRIVATE) ───────────────
+    match /users/{userId}/journal/{entryId} {
+      allow get: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(userId) && isValidId(entryId)
+        && isOwner(userId)
+        && isValidJournalEntry(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidId(entryId)
+        && isOwner(userId)
+        && isValidJournalEntry(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'entryType', 'moodTag', 'aiAuthorized', 'updatedAt']);
+      allow delete: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+    }
+
+    // ─── /users/{userId}/private_reports/{reportId} (100% PRIVATE) ──────
+    match /users/{userId}/private_reports/{reportId} {
+      allow get: if isValidId(userId) && isValidId(reportId) && isOwner(userId);
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(userId) && isValidId(reportId)
+        && isOwner(userId)
+        && isValidPrivateReport(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidId(reportId)
+        && isOwner(userId)
+        && isValidPrivateReport(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().reportType == existing().reportType
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'currentStep', 'status', 'linkedSharedReportId', 'payload', 'updatedAt']);
+      allow delete: if isValidId(userId) && isValidId(reportId) && isOwner(userId);
+    }
+
+    // ─── /shared_reports/{reportId} ─────────────────────────────────────
+    match /shared_reports/{reportId} {
+      allow get: if isValidId(reportId) && isCoupleMember() && isReportParticipant(existing());
+      allow list: if isCoupleMember() && isReportParticipant(existing());
+      allow create: if isValidId(reportId)
+        && isCoupleMember()
+        && isValidSharedReport(incoming())
+        && incoming().senderUid == request.auth.uid
+        && incoming().senderPersona == myPersona()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(reportId)
+        && isCoupleMember()
+        && isValidSharedReport(incoming())
+        && incoming().senderUid == existing().senderUid
+        && incoming().senderPersona == existing().senderPersona
+        && incoming().recipientPersona == existing().recipientPersona
+        && incoming().reportType == existing().reportType
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (existing().senderUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'status', 'incidentData', 'sharedSections', 'directQuestions', 'updatedAt'])) ||
+          ((existing().recipientPersona == myPersona() || existing().recipientUid == request.auth.uid) && incoming().diff(existing()).affectedKeys().hasOnly(['recipientUid', 'openedByRecipient', 'responseDraftStatus', 'partnerResponse', 'directQuestions', 'status', 'updatedAt'])) ||
+          (isReportParticipant(existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'mutualSummary', 'hasMutualSummary', 'agreementStatus', 'agreementZahraAccepted', 'agreementRezaAccepted', 'updatedAt']))
+        );
+      allow delete: if isValidId(reportId) && isCoupleMember() && existing().senderUid == request.auth.uid;
+
+      // Subcollection: Thread follow-up messages (Master Gate verifying participant)
+      match /messages/{messageId} {
+        allow get: if isValidId(reportId) && isValidId(messageId) && isCoupleMember()
+          && exists(/databases/$(database)/documents/shared_reports/$(reportId))
+          && isReportParticipant(get(/databases/$(database)/documents/shared_reports/$(reportId)).data);
+        allow list: if isCoupleMember()
+          && exists(/databases/$(database)/documents/shared_reports/$(reportId))
+          && isReportParticipant(get(/databases/$(database)/documents/shared_reports/$(reportId)).data);
+        allow create: if isValidId(reportId) && isValidId(messageId)
+          && isCoupleMember()
+          && exists(/databases/$(database)/documents/shared_reports/$(reportId))
+          && isReportParticipant(get(/databases/$(database)/documents/shared_reports/$(reportId)).data)
+          && isValidThreadMessage(incoming())
+          && incoming().reportId == reportId
+          && incoming().senderUid == request.auth.uid
+          && incoming().senderPersona == myPersona()
+          && incoming().createdAt == request.time;
+        allow delete: if isValidId(reportId) && isValidId(messageId)
+          && isCoupleMember()
+          && existing().senderUid == request.auth.uid;
+      }
+    }
+
+    // ─── /patterns/{patternId} ───────────────────────────────────────────
+    match /patterns/{patternId} {
+      allow get: if isValidId(patternId) && isCoupleMember();
+      allow list: if isCoupleMember();
+      allow create: if isValidId(patternId)
+        && isCoupleMember()
+        && isValidPatternRecord(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(patternId)
+        && isCoupleMember()
+        && isValidPatternRecord(incoming())
+        && incoming().code == existing().code
+        && incoming().isPreloaded == existing().isPreloaded
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (myPersona() == 'zahra' && incoming().diff(existing()).affectedKeys().hasOnly(['feedbackZahra', 'updatedAt'])) ||
+          (myPersona() == 'reza' && incoming().diff(existing()).affectedKeys().hasOnly(['feedbackReza', 'updatedAt'])) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['occurrenceCount', 'recentExamples', 'updatedAt']))
+        );
+      allow delete: if isValidId(patternId) && isCoupleMember() && existing().isPreloaded == false;
+    }
+
+    // ─── /happiness_items/{itemId} ───────────────────────────────────────
+    match /happiness_items/{itemId} {
+      allow get: if isValidId(itemId) && isCoupleMember();
+      allow list: if isCoupleMember();
+      allow create: if isValidId(itemId)
+        && isCoupleMember()
+        && isValidHappinessItem(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().persona == myPersona()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(itemId)
+        && isCoupleMember()
+        && existing().ownerId == request.auth.uid
+        && isValidHappinessItem(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().persona == existing().persona
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'note', 'category', 'updatedAt']);
+      allow delete: if isValidId(itemId) && isCoupleMember() && existing().ownerId == request.auth.uid;
+    }
+
+    // ─── /shared_notes/{noteId} ──────────────────────────────────────────
+    match /shared_notes/{noteId} {
+      allow get: if isValidId(noteId) && isCoupleMember();
+      allow list: if isCoupleMember();
+      allow create: if isValidId(noteId)
+        && isCoupleMember()
+        && isValidSharedNote(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().authorPersona == myPersona()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(noteId)
+        && isCoupleMember()
+        && isValidSharedNote(incoming())
+        && incoming().authorUid == existing().authorUid
+        && incoming().authorPersona == existing().authorPersona
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (existing().authorUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'noteType', 'acceptedZahra', 'acceptedReza', 'updatedAt'])) ||
+          (myPersona() == 'zahra' && incoming().diff(existing()).affectedKeys().hasOnly(['acceptedZahra', 'updatedAt'])) ||
+          (myPersona() == 'reza' && incoming().diff(existing()).affectedKeys().hasOnly(['acceptedReza', 'updatedAt']))
+        );
+      allow delete: if isValidId(noteId) && isCoupleMember() && existing().authorUid == request.auth.uid;
+    }
+  }
+}

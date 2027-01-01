@@ -1,0 +1,251 @@
+{
+  "entities": {
+    "CoupleSettings": {
+      "title": "CoupleSettings",
+      "description": "Invite-only configuration for Zahra and Reza and mutual AI pattern consent.",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string", "maxLength": 128 },
+        "adminEmail": { "type": "string", "maxLength": 200 },
+        "zahraEmail": { "type": "string", "maxLength": 200 },
+        "rezaEmail": { "type": "string", "maxLength": 200 },
+        "aiPatternConsentZahra": { "type": "boolean" },
+        "aiPatternConsentReza": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "adminEmail", "zahraEmail", "rezaEmail", "aiPatternConsentZahra", "aiPatternConsentReza", "updatedAt"]
+    },
+    "MemberProfile": {
+      "title": "MemberProfile",
+      "description": "Private member account record including email PII (restricted to owner/admin).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "persona": { "type": "string", "enum": ["zahra", "reza"] },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "email": { "type": "string", "maxLength": 200 },
+        "aiJournalConsent": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "persona", "displayName", "email", "aiJournalConsent", "createdAt", "updatedAt"]
+    },
+    "PartnerDirectoryEntry": {
+      "title": "PartnerDirectoryEntry",
+      "description": "Non-PII directory entry mapping persona slot to uid and display name.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "persona": { "type": "string", "enum": ["zahra", "reza"] },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "persona", "displayName", "updatedAt"]
+    },
+    "JournalEntry": {
+      "title": "JournalEntry",
+      "description": "Strictly private personal journal entry belonging to one user only.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "content": { "type": "string", "maxLength": 10000 },
+        "entryType": { "type": "string", "enum": ["reflection", "unsent", "observation", "progress", "free"] },
+        "moodTag": { "type": "string", "maxLength": 60 },
+        "aiAuthorized": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "content", "entryType", "moodTag", "aiAuthorized", "createdAt", "updatedAt"]
+    },
+    "PrivateReport": {
+      "title": "PrivateReport",
+      "description": "Strictly private draft, emotional dump, and private stress load belonging to one user only.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportType": { "type": "string", "enum": ["red", "yellow"] },
+        "title": { "type": "string", "maxLength": 200 },
+        "currentStep": { "type": "number" },
+        "status": { "type": "string", "enum": ["draft", "saved_private", "shared"] },
+        "linkedSharedReportId": { "type": "string", "maxLength": 128 },
+        "payload": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "reportType", "title", "currentStep", "status", "linkedSharedReportId", "payload", "createdAt", "updatedAt"]
+    },
+    "SharedReport": {
+      "title": "SharedReport",
+      "description": "Explicitly shared Red or Yellow report with structured response thread and Mutual Understanding Summary.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderPersona": { "type": "string", "enum": ["zahra", "reza"] },
+        "recipientPersona": { "type": "string", "enum": ["zahra", "reza"] },
+        "recipientUid": { "type": "string", "maxLength": 128 },
+        "reportType": { "type": "string", "enum": ["red", "yellow"] },
+        "status": { "type": "string", "enum": ["sent", "awaiting_response", "responding", "answered", "paused", "resolved"] },
+        "title": { "type": "string", "maxLength": 200 },
+        "sharedSections": { "type": "array" },
+        "incidentData": { "type": "object" },
+        "directQuestions": { "type": "array" },
+        "openedByRecipient": { "type": "boolean" },
+        "responseDraftStatus": { "type": "string", "enum": ["none", "in_progress", "submitted"] },
+        "partnerResponse": { "type": "object" },
+        "mutualSummary": { "type": "object" },
+        "hasMutualSummary": { "type": "boolean" },
+        "agreementStatus": { "type": "string", "enum": ["none", "proposed", "accepted_both"] },
+        "agreementZahraAccepted": { "type": "boolean" },
+        "agreementRezaAccepted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "senderUid",
+        "senderPersona",
+        "recipientPersona",
+        "recipientUid",
+        "reportType",
+        "status",
+        "title",
+        "sharedSections",
+        "incidentData",
+        "directQuestions",
+        "openedByRecipient",
+        "responseDraftStatus",
+        "partnerResponse",
+        "mutualSummary",
+        "hasMutualSummary",
+        "agreementStatus",
+        "agreementZahraAccepted",
+        "agreementRezaAccepted",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ThreadMessage": {
+      "title": "ThreadMessage",
+      "description": "Follow-up message, pause note, or correction suggestion inside a shared report thread.",
+      "type": "object",
+      "properties": {
+        "reportId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderPersona": { "type": "string", "enum": ["zahra", "reza"] },
+        "body": { "type": "string", "maxLength": 4000 },
+        "kind": { "type": "string", "enum": ["followup", "pause_note", "correction_suggestion", "note"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reportId", "senderUid", "senderPersona", "body", "kind", "createdAt"]
+    },
+    "PatternRecord": {
+      "title": "PatternRecord",
+      "description": "Recurring interpersonal pattern hypothesis that both partners can review, confirm, or reject.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 64 },
+        "nameEn": { "type": "string", "maxLength": 180 },
+        "nameFa": { "type": "string", "maxLength": 180 },
+        "isPreloaded": { "type": "boolean" },
+        "occurrenceCount": { "type": "number" },
+        "context": { "type": "string", "maxLength": 4000 },
+        "recentExamples": { "type": "array" },
+        "commonTriggers": { "type": "array" },
+        "zahraExperience": { "type": "string", "maxLength": 2500 },
+        "rezaExperience": { "type": "string", "maxLength": 2500 },
+        "zahraReaction": { "type": "string", "maxLength": 1500 },
+        "rezaReaction": { "type": "string", "maxLength": 1500 },
+        "needsInvolved": { "type": "array" },
+        "alternativesZahra": { "type": "array" },
+        "alternativesReza": { "type": "array" },
+        "explorationQuestions": { "type": "array" },
+        "notesDistinction": { "type": "string", "maxLength": 2500 },
+        "feedbackZahra": { "type": "string", "enum": ["unreviewed", "looks_right", "partially_right", "disagree", "not_enough_info"] },
+        "feedbackReza": { "type": "string", "enum": ["unreviewed", "looks_right", "partially_right", "disagree", "not_enough_info"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "code", "nameEn", "nameFa", "isPreloaded", "occurrenceCount", "context",
+        "recentExamples", "commonTriggers", "zahraExperience", "rezaExperience",
+        "zahraReaction", "rezaReaction", "needsInvolved", "alternativesZahra",
+        "alternativesReza", "explorationQuestions", "notesDistinction",
+        "feedbackZahra", "feedbackReza", "createdAt", "updatedAt"
+      ]
+    },
+    "HappinessItem": {
+      "title": "HappinessItem",
+      "description": "An editable personal item describing something that genuinely helps a partner feel better.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "persona": { "type": "string", "enum": ["zahra", "reza"] },
+        "title": { "type": "string", "maxLength": 200 },
+        "note": { "type": "string", "maxLength": 600 },
+        "category": { "type": "string", "enum": ["alone", "friends_family", "partner", "relaxing", "creative", "physical", "daily_joys"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "persona", "title", "note", "category", "createdAt", "updatedAt"]
+    },
+    "SharedNote": {
+      "title": "SharedNote",
+      "description": "Shared note, accepted agreement, or reminder in Our Shared Space.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorPersona": { "type": "string", "enum": ["zahra", "reza"] },
+        "title": { "type": "string", "maxLength": 200 },
+        "content": { "type": "string", "maxLength": 4000 },
+        "noteType": { "type": "string", "enum": ["note", "agreement", "reminder"] },
+        "acceptedZahra": { "type": "boolean" },
+        "acceptedReza": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorUid", "authorPersona", "title", "content", "noteType", "acceptedZahra", "acceptedReza", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/couple_settings/{configId}": {
+      "schema": { "$ref": "#/entities/CoupleSettings" },
+      "description": "Invite-only settings for Zahra and Reza accounts and AI pattern consent."
+    },
+    "/members/{userId}": {
+      "schema": { "$ref": "#/entities/MemberProfile" },
+      "description": "Private authenticated member profiles containing PII emails."
+    },
+    "/partner_directory/{persona}": {
+      "schema": { "$ref": "#/entities/PartnerDirectoryEntry" },
+      "description": "Non-PII directory linking zahra/reza personas to their Firebase UIDs."
+    },
+    "/users/{userId}/journal/{entryId}": {
+      "schema": { "$ref": "#/entities/JournalEntry" },
+      "description": "Strictly private personal journal accessible only by the owner."
+    },
+    "/users/{userId}/private_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/PrivateReport" },
+      "description": "Strictly private drafts, emotional dumps, and private external stress summaries."
+    },
+    "/shared_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/SharedReport" },
+      "description": "Explicitly shared reports and structured response threads."
+    },
+    "/shared_reports/{reportId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ThreadMessage" },
+      "description": "Follow-up messages within a shared report thread."
+    },
+    "/patterns/{patternId}": {
+      "schema": { "$ref": "#/entities/PatternRecord" },
+      "description": "Recurring interpersonal pattern hypotheses visible to both members."
+    },
+    "/happiness_items/{itemId}": {
+      "schema": { "$ref": "#/entities/HappinessItem" },
+      "description": "Editable Things That Make Me Happy lists viewable by both members."
+    },
+    "/shared_notes/{noteId}": {
+      "schema": { "$ref": "#/entities/SharedNote" },
+      "description": "Shared notes and mutually accepted agreements."
+    }
+  }
+}

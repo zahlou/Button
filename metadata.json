@@ -1,0 +1,6 @@
+{
+  "name": "THE BUTTON",
+  "description": "فضای خصوصی و ساختاریافته برای گفت‌وگوی عاطفی، مکث پیش از واکنش و درک متقابل میان زهرا و رضا.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

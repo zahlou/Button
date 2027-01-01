@@ -1,0 +1,96 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Vazirmatn", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Fraunces", "Vazirmatn", Georgia, serif;
+  --font-mono: "IBM Plex Mono", monospace;
+
+  --color-canvas: #F6F2EC;
+  --color-surface: #FFFFFF;
+  --color-surface-soft: #EFE9E0;
+  --color-ink: #24201E;
+  --color-ink-muted: #665D56;
+  --color-line: #E2DBD1;
+  --color-burgundy: #6E1F2A;
+  --color-burgundy-hover: #571720;
+  --color-burgundy-soft: #F3E8E9;
+  --color-amber-warm: #B88625;
+  --color-amber-hover: #9C701B;
+  --color-amber-soft: #F8F0DC;
+}
+
+@layer base {
+  html {
+    direction: rtl;
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+
+  button, a, input, textarea, select {
+    outline-color: #6E1F2A;
+  }
+
+  input[type="range"] {
+    accent-color: #6E1F2A;
+  }
+
+  .range-amber {
+    accent-color: #B88625;
+  }
+}
+
+.font-wordmark {
+  font-family: var(--font-display);
+  letter-spacing: 0.04em;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.ltr-inline {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+@keyframes gentleFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-gentle {
+  animation: gentleFadeIn 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-gentle {
+    animation: none;
+  }
+}
+
+/* Safe area padding for mobile bottom nav */
+.pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 0.35rem);
+}
